@@ -1,8 +1,14 @@
-﻿import {authorized,env,discord,sources,json} from '../shared.mjs'
+import {createHmac} from 'node:crypto'
+import {authorized,env,discord,sources,json} from '../shared.mjs'
 export default async function analyze(req,res) {
-  if (!authorized(req,'POST',env.BOT_SECRET)) return res.status(401).end()
   const id=req.body?.messageId
   if (typeof id!=='string'||!/^\d{17,20}$/.test(id)) return res.status(400).end()
+  const timestamp=req.headers['x-timestamp']
+  if (!env.DISCORD_TOKEN || !/^\d{13}$/.test(timestamp) || Math.abs(Date.now()-Number(timestamp))>60000)
+    return res.status(401).end()
+  const signature=createHmac('sha256',env.DISCORD_TOKEN)
+    .update(['chanpro-analysis-v1',timestamp,env.DISCORD_CHANNEL_ID,id].join(':')).digest('hex')
+  if (!authorized(req,'POST',signature)) return res.status(401).end()
   const message=await discord('/'+id)
   if (message.author.bot || !message.content.trim()) return res.status(400).end()
   const [history,data]=await Promise.all([discord('?limit=20&before='+id),sources()])
