@@ -1,4 +1,4 @@
-﻿import {authorized,env,discord,sources} from '../shared.mjs'
+﻿import {env,sendEmbed,sources} from '../shared.mjs'
 const jst = t => new Date(+new Date(t)+32400000).toISOString().slice(0,16).replace('T',' ')
 export function report({today,yesterday,logs}, date) {
   const old = new Map(yesterday.posts.map(p=>[p.key,p]))
@@ -23,10 +23,12 @@ export function report({today,yesterday,logs}, date) {
   return [...pages,page].map((description,i)=>({title:date+' ちゃんプロ日報 '+(i+1)+'/'+(pages.length+1),description,color:0x287bb5}))
 }
 export default async function daily(req,res) {
-  if (!authorized(req,'GET',env.CRON_SECRET)) return res.status(401).end()
+  if (req.method!=='GET' || !env.CRON_SECRET || req.headers.authorization!=='Bearer '+env.CRON_SECRET) return res.status(401).end()
+  if (!env.DISCORD_WEBHOOK_URL && !(env.DISCORD_TOKEN && env.DISCORD_CHANNEL_ID))
+    return res.status(500).end()
   const date=jst(Date.now()).slice(0,10)
   const pages=report(await sources(),date)
   for (const [i,embed] of pages.entries())
-    await discord('',{embeds:[embed],nonce:'daily-'+date+'-'+i,enforce_nonce:true})
+    await sendEmbed(embed,'daily-'+date+'-'+i)
   res.status(200).json({pages:pages.length})
 }

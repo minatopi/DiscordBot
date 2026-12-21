@@ -1,7 +1,5 @@
-import {createHmac} from 'node:crypto'
 import assert from 'node:assert/strict'
-import analyze from './api/analyze.mjs'
-import {report} from './api/daily.mjs'
+import daily,{report} from './api/daily.mjs'
 const now='2026-12-20T15:00:00Z'
 const today={posts:[{key:'a',title:'A',views:2,like:1}],last_updated:now}
 const yesterday={posts:[{...today.posts[0],views:1}],last_updated:now}
@@ -10,26 +8,32 @@ const page=report({today,yesterday,logs},'2026-12-21')[0].description
 assert.match(page,/1→2/)
 assert.match(page,/new/)
 assert.doesNotMatch(page,/old/)
-Object.assign(process.env,{DISCORD_TOKEN:'test',DISCORD_CHANNEL_ID:'1'})
-let reply
+process.env.CRON_SECRET='test'
+process.env.DISCORD_WEBHOOK_URL='https://discord.com/api/webhooks/123/test'
+const sent=[]
 global.fetch=async (url,opts)=>{
-  if(url.includes('openai.com')){
-    const input=JSON.parse(JSON.parse(opts.body).input)
-    assert.deepEqual(input,{question:'ask',history:[{bot:false,text:'past'}],today,yesterday,logs})
-    return Response.json({output:[{content:[{text:'answer'}]}]})
+  if(opts.body) {
+    sent.push({url,body:JSON.parse(opts.body),headers:opts.headers})
+    return Response.json({id:'1'})
   }
-  if(opts.body) reply=JSON.parse(opts.body)
-  return Response.json(url.endsWith('logs.json')?logs:url.endsWith('data.json')?today:url.endsWith('yesterday.json')?yesterday:url.includes('?')?[{author:{bot:false},content:'past'}]:{author:{bot:false},content:'ask'})
+  assert.ok(url.startsWith('https://minatopi.github.io/chanpro-api/'))
+  return Response.json(url.endsWith('logs.json')?logs:url.endsWith('data.json')?today:yesterday)
 }
-const id='123456789012345678'
-const res={status(code){this.code=code;return this},end(){}}
-const req={method:'POST',headers:{},body:{messageId:id}}
-await analyze(req,res)
+const res={status(code){this.code=code;return this},end(){},json(data){this.data=data}}
+const req={method:'GET',headers:{}}
+await daily(req,res)
 assert.equal(res.code,401)
-const timestamp=String(Date.now())
-req.headers['x-timestamp']=timestamp
-req.headers.authorization='Bearer '+createHmac('sha256','test').update(['chanpro-analysis-v1',timestamp,'1',id].join(':')).digest('hex')
-await analyze(req,res)
+assert.equal(sent.length,0)
+req.headers.authorization='Bearer test'
+await daily(req,res)
 assert.equal(res.code,200)
-assert.equal(reply.message_reference.message_id,id)
-assert.equal(reply.content,'answer')
+assert.equal(sent.length,1)
+assert.equal(sent[0].url,process.env.DISCORD_WEBHOOK_URL+'?wait=true')
+assert.equal(sent[0].headers.Authorization,undefined)
+assert.match(sent[0].body.embeds[0].description,/1→2/)
+delete process.env.DISCORD_WEBHOOK_URL
+process.env.DISCORD_TOKEN='test'
+process.env.DISCORD_CHANNEL_ID='123'
+await daily(req,res)
+assert.equal(sent[1].headers.Authorization,'Bot test')
+assert.equal(sent[1].url,'https://discord.com/api/v10/channels/123/messages')
