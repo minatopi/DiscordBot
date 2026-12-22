@@ -17,6 +17,6 @@ npm ci と npm test でモックテストを実行できます。
 ## Scratch 通知（Vercel）
 外部監視から GET または POST で https://discordbot-ruddy.vercel.app/api/scratch/check を呼びます。Authorization ヘッダーに Bearer と半角スペースの後に既存の CRON_SECRET を指定してください。外部監視の設定に秘密値を安全に保存し、URLには含めません。自動チェックの Cron は追加していません。
 
-Production の環境変数に fre_bull の SCRATCH_TOKEN を追加します。Vercel の Storage から Upstash Redis を接続し、KV_REST_API_URL と KV_REST_API_TOKEN（または UPSTASH_REDIS_REST_URL と UPSTASH_REDIS_REST_TOKEN）が設定された状態で再デプロイします。DISCORD_TOKEN と CRON_SECRET は日報と共通です。
+Production の環境変数に fre_bull の SCRATCH_TOKEN を追加し、Vercel の Storage で Redis を接続して再デプロイします。REDIS_URL が自動追加された場合、Redis 用の追加設定は不要です。接続情報を含むため値は公開しないでください。REDIS_URL がない場合のみ、KV_REST_API_URL と KV_REST_API_TOKEN（または UPSTASH_REDIS_REST_URL と UPSTASH_REDIS_REST_TOKEN）を使用します。DISCORD_TOKEN と CRON_SECRET は日報と共通です。
 
 初回は最新40件の通知IDを記録します。以後は取得した最新40件と保存済みの直近400件のIDを比較し、新着の件数と種類を日報と同じ送信先にまとめて通知します。コメント本文は保存・転送しません。アクセス間に40件を超える新着が届くと古い分は取得できません。202 は処理中、401 は認証エラー、503 は未設定、502 は外部サービスなどの失敗です。

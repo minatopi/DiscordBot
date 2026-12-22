@@ -53,7 +53,7 @@ export default async function handler(req,res){
   if(expected.length!==actual.length||!timingSafeEqual(expected,actual)) return res.status(401).end()
   const url=env.KV_REST_API_URL||env.UPSTASH_REDIS_REST_URL
   const token=env.KV_REST_API_TOKEN||env.UPSTASH_REDIS_REST_TOKEN
-  if(!url||!token||!env.SCRATCH_TOKEN||!env.DISCORD_TOKEN)
+  if((!env.REDIS_URL&&(!url||!token))||!env.SCRATCH_TOKEN||!env.DISCORD_TOKEN)
     return res.status(503).json({error:'Scratch, Discord or Redis not configured'})
   async function redis(...args){
     const r=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
@@ -63,11 +63,20 @@ export default async function handler(req,res){
     if(data.error||!Object.hasOwn(data,'result')) throw Error('Redis command failed')
     return data.result
   }
+  let client
   try {
-    const result=await check(redis)
+    if(env.REDIS_URL){
+      const {createClient}=await import('redis')
+      client=createClient({url:env.REDIS_URL,socket:{connectTimeout:5000,reconnectStrategy:false}})
+      client.on('error',()=>console.error('Scratch Redis connection error'))
+      await client.connect()
+    }
+    const result=await check(client ? (...args)=>client.sendCommand(args.map(String)) : redis)
     return res.status(result.busy?202:200).json(result)
   } catch(error) {
     console.error('Scratch check failed',/^(Scratch|Redis|discord.com) HTTP \d+$/.test(error.message)?error.message:error.name)
     return res.status(502).json({error:'check failed'})
+  } finally {
+    if(client?.isOpen) client.destroy()
   }
 }
