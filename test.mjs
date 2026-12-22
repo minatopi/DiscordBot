@@ -37,3 +37,10 @@ process.env.DISCORD_CHANNEL_ID='123'
 await daily(req,res)
 assert.equal(sent[1].headers.Authorization,'Bot test')
 assert.equal(sent[1].url,'https://discord.com/api/v10/channels/123/messages')
+const large={...today,posts:Array.from({length:100},(_,i)=>({key:String(i),title:'長い投稿名'.repeat(40),views:i,like:1}))}
+const many=report({today:large,yesterday,logs},'2026-12-21')
+assert.ok(many.length>1)
+assert.ok(many.every(e=>e.description.length<=4096 && /新着|掲載終了|今日のログ/.test(e.description)))
+assert.equal(many[0].fields.length,3)
+assert.match(many[0].fields[1].value,/4,950/)
+assert.match(many.at(-1).footer.text,/JST/)
