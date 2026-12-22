@@ -1,1 +1,1 @@
-{"private":true,"type":"module","scripts":{"test":"node test.mjs && node commands.test.mjs"},"dependencies":{"@vercel/functions":"^4.0.6"}}
+{"private":true,"type":"module","scripts":{"test":"node test.mjs && node commands.test.mjs"}}

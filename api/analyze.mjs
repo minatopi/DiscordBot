@@ -3,7 +3,6 @@ import {createHmac,timingSafeEqual} from 'node:crypto'
 import {env,json,sources} from '../shared.mjs'
 import {analyze} from '../analysis.mjs'
 import {report} from './daily.mjs'
-import {app} from '../commands.mjs'
 
 export default async function handler(req,res){
   const {messageId:id,channelId:channel,guildId,kind}=req.body||{}
@@ -28,19 +27,16 @@ export default async function handler(req,res){
   if(!reportOnly){
     const message=await json(url+'/'+id,{headers})
     if(message.author.bot||message.webhook_id) return res.status(204).end()
-    text=message.content.trim()
+    text=message.content?.trim()
+    if(!text) return res.status(204).end()
   }
   let pages
   if(reportOnly || text==='レポート'){
     const date=new Date(Date.now()+32400000).toISOString().slice(0,10)
     pages=report(await sources(),date)
   } else {
-    const mention=new RegExp('<@!?'+(await app()).id+'>','g')
-    if(!text.match(mention)) return res.status(204).end()
-    const question=text.replace(mention,'').trim()
-    if(!question) pages=[{description:'メンションの後に分析したいことを書いてください。'}]
-    else if(!env.OPENAI_API_KEY) pages=[{description:'AI分析の設定が完了していません。'}]
-    else pages=await analyze(channel,id,question,await sources())
+    if(!env.OPENAI_API_KEY) pages=[{description:'AI分析の設定が完了していません。'}]
+    else pages=await analyze(channel,id,text,await sources())
   }
   for(const [i,embed] of pages.entries()){
     await json(url,{method:'POST',headers,body:JSON.stringify({
