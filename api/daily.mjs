@@ -1,4 +1,5 @@
-﻿import {env,sendEmbed,sources} from '../shared.mjs'
+import {dailyChannel} from '../guild.mjs'
+import {env,sendEmbed,sources} from '../shared.mjs'
 const jst = t => new Date(+new Date(t)+32400000).toISOString().slice(0,16).replace('T',' ')
 const num = n => n.toLocaleString('ja-JP')
 const delta = n => (n>0?'+':'')+num(n)
@@ -70,12 +71,13 @@ export default async function daily(req,res) {
     return res.status(503).end()
   }
   if (req.method!=='GET' || req.headers.authorization!=='Bearer '+env.CRON_SECRET) return res.status(401).end()
-  if (!env.DISCORD_WEBHOOK_URL && !(env.DISCORD_TOKEN && env.DISCORD_CHANNEL_ID))
+  if (!env.DISCORD_TOKEN)
     return res.status(500).end()
   const date=jst(Date.now()).slice(0,10)
+  const channel=await dailyChannel()
   const pages=report(await sources(),date)
   for (const [i,embed] of pages.entries())
-    await sendEmbed(embed,'daily-'+date+'-'+i)
+    await sendEmbed(channel,embed,'daily-'+date+'-'+i)
   console.info('Daily report delivered',date,pages.length,'pages')
   res.status(200).json({pages:pages.length})
 }

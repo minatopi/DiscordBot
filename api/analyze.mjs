@@ -1,27 +1,29 @@
-﻿import {createHmac,timingSafeEqual} from 'node:crypto'
+import {server} from '../guild.mjs'
+import {createHmac,timingSafeEqual} from 'node:crypto'
 import {env,json,sources} from '../shared.mjs'
 import {analyze} from '../analysis.mjs'
 import {report} from './daily.mjs'
 import {app} from '../commands.mjs'
 
 export default async function handler(req,res){
-  const id=req.body?.messageId
+  const {messageId:id,channelId:channel,guildId,kind}=req.body||{}
   const timestamp=req.headers['x-timestamp']
-  const reportOnly=req.body?.reportChannelId!==undefined
-  const channel=reportOnly?req.body.reportChannelId:env.DISCORD_CHANNEL_ID
-  if(reportOnly && (typeof channel!=='string'||!/^\d{17,20}$/.test(channel))) return res.status(400).end()
-  const scope=reportOnly?'chanpro-report-v1':'chanpro-analysis-v1'
-  if(req.method!=='POST'||!channel||!env.DISCORD_TOKEN||typeof id!=='string'||!/^\d{17,20}$/.test(id)||
+  const reportOnly=kind==='report'
+  if(req.method!=='POST'||!env.DISCORD_TOKEN||(!reportOnly&&kind!=='ai')||
+     ![id,channel,guildId].every(v=>typeof v==='string'&&/^\d{17,20}$/.test(v))||
      !/^\d{13}$/.test(timestamp)||Math.abs(Date.now()-Number(timestamp))>60000)
     return res.status(401).end()
   const signature=createHmac('sha256',env.DISCORD_TOKEN)
-    .update([scope,timestamp,channel,id].join(':')).digest('hex')
+    .update(['chanpro-v2',timestamp,guildId,channel,id,kind].join(':')).digest('hex')
   const expected=Buffer.from('Bearer '+signature)
   const actual=Buffer.from(req.headers.authorization||'')
   if(actual.length!==expected.length||!timingSafeEqual(actual,expected)) return res.status(401).end()
 
   const url='https://discord.com/api/v10/channels/'+channel+'/messages'
   const headers={Authorization:'Bot '+env.DISCORD_TOKEN,'Content-Type':'application/json'}
+  if(guildId!==await server()) return res.status(403).end()
+  const source=await json('https://discord.com/api/v10/channels/'+channel,{headers})
+  if(source.guild_id!==guildId) return res.status(403).end()
   let text
   if(!reportOnly){
     const message=await json(url+'/'+id,{headers})

@@ -1,5 +1,6 @@
+import {server} from '../guild.mjs'
 import {analyze} from '../analysis.mjs'
-﻿import {verify} from 'node:crypto'
+import {verify} from 'node:crypto'
 import {waitUntil} from '@vercel/functions'
 import {env,json,sources} from '../shared.mjs'
 import {app,register} from '../commands.mjs'
@@ -24,7 +25,7 @@ export function ranking({today,yesterday}){
 
 export async function deliver(event){
   const base='https://discord.com/api/v10/webhooks/'+event.application_id+'/'+event.token
-  let first=true
+  let first=event.data.name!=='ai'
   async function send(body){
     await json(base+(first?'/messages/@original':''),{
       method:first?'PATCH':'POST',headers:{'Content-Type':'application/json'},
@@ -59,11 +60,17 @@ export default async function handler(req,res){
   }
   const reply=content=>res.json({type:4,data:{content,flags:64}})
   if(event.type!==2 || !event.guild_id) return reply('サーバー内で実行してください。')
+  if(event.guild_id!==await server()) return reply('このサーバーでは利用できません。')
   const name=event.data.name
   if(!['ai','report','ranking'].includes(name))
     return reply('/report 今日の日報を先取り（20時台の配信も継続）\n/ranking 閲覧増加 TOP 10\n/ai 質問と直前20件の本文・公開データをOpenAIに送り、本人だけに回答します。')
-  if(name==='ai' && (!env.OPENAI_API_KEY || !env.DISCORD_CHANNEL_ID || event.channel_id!==env.DISCORD_CHANNEL_ID))
+  if(name==='ai' && !env.OPENAI_API_KEY)
     return reply('このチャンネルではAI分析が設定されていません。')
+  if(name==='ai'){
+    const response=reply('AIを起動します')
+    waitUntil(deliver(event))
+    return response
+  }
   waitUntil(deliver(event))
-  return res.json({type:5,data:name==='ai'?{flags:64}:{}})
+  return res.json({type:5})
 }

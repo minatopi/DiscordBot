@@ -1,29 +1,15 @@
-﻿# ちゃんプロ日報とDiscordコマンド
-定時配信とスラッシュコマンドは Vercel、通常投稿の検知は Render が担当します。Production に次の環境変数を登録して再デプロイします。
+﻿# ちゃんプロ日報
+Vercel の Production に DISCORD_TOKEN、CRON_SECRET、OPENAI_API_KEY を設定します。CRON_SECRET は推測できないランダムな秘密文字列にします。AI モデルは既定で gpt-4.1-mini です。DISCORD_CHANNEL_ID と DISCORD_WEBHOOK_URL は使用しません。
 
-- DISCORD_TOKEN は Discord Developer Portal の Bot トークン
-- DISCORD_CHANNEL_ID は通知先兼 AI 利用チャンネルの ID
-- CRON_SECRET は定時実行を保護するランダムな秘密文字列
-- OPENAI_API_KEY は /ai を使う場合のみ。モデルは既定で gpt-4.1-mini（任意で OPENAI_MODEL を指定）
+Bot の参加先が1サーバーなら自動選択します。複数の場合は以前指定したチャンネル 1578927844996816920 が属するサーバーを照合します。明示的に固定する場合は両サービスの DISCORD_GUILD_ID に同じサーバーIDを設定します。
 
-既存の DISCORD_WEBHOOK_URL があれば定時配信先として優先されます。Bot とチャンネル ID があれば追加不要です。日報だけなら従来の Webhook と CRON_SECRET のみでも動きます。
+## 配信と分析
+- Vercel Cron が毎日 UTC 11時（日本時間20時）に /api/daily を起動します。Hobby は20時台に実行されます。通常テキストのシステムチャンネルを優先し、使えない場合は全員に閲覧権限のある通常テキストチャンネルを表示順で選択します。Bot に閲覧、投稿、埋め込みリンクの権限が必要です。対象がなければ送信せず失敗します。
+- 「レポート」または /report で依頼した場所に即時日報を送信します。/ranking は閲覧増加上位10件、/help は使い方です。
+- @Bot 質問 で「AIを起動します」と返信し、結果を同じチャンネルに公開します。/ai は既定でサーバー管理権限が必要で、開始通知と結果は本人のみ表示されます。
+- AI は依頼元の直前20件までの本文、質問、公開JSON3件をOpenAIに送ります。参加者への周知と利用料金に注意してください。他チャンネルの履歴は取得しません。
 
-## 初回設定
-1. Discord Developer Portal の Installation で Guild Install に bot と applications.commands を設定してサーバーに追加。対象チャンネルで閲覧・送信・埋め込みリンク・メッセージ履歴の閲覧を許可します。AI に会話を渡すには Bot の Message Content Intent を有効化します。
-2. General Information の Interactions Endpoint URL に https://本番ドメイン/api/interactions を保存します。Discord からの署名付き PING で4コマンドを自動登録します。公開鍵は Bot 情報から取得します。Vercel のデプロイ保護で Discord からの POST を遮断しないようにします。
-3. /help で確認します。登録失敗時やコマンド定義変更時は POST /api/register に Authorization: Bearer <CRON_SECRET> を付けて再登録できます。
+## Discord
+Bot の Message Content Intent を有効化し、投稿先で閲覧、履歴の閲覧、送信、埋め込みリンクを許可します。通常投稿は Render の DiscordBot-notification で検知します。スラッシュコマンドは Guild Install に bot と applications.commands を設定し、Interactions Endpoint URL に https://discordbot-ruddy.vercel.app/api/interactions を保存します。署名付き PING で自動登録します。手動登録は POST /api/register に Authorization: Bearer <CRON_SECRET> を指定します。
 
-## 使い方
-- /report は実行チャンネルに最新の日報を投稿します。定時配信には影響しません。
-- /ranking は両方の JSON に掲載された投稿の閲覧数増加上位10件を表示します。
-- /ai question:閲覧が伸びた投稿の特徴は？ は指定チャンネルで利用できます。既定ではサーバー管理権限が必要です。質問と直前20件までの本文、公開JSON全3件をOpenAIに送信します。利用料が発生するため参加者に周知した専用チャンネルで使ってください。回答は実行者にだけ表示します。
-- /help は操作案内です。
-
-毎日 UTC 11時（日本時間20時）に /api/daily を実行します。Hobby では20時台の実行です。投稿の key で追加・掲載終了・閲覧数・いいね数を比較し、取得時点の logs.json から日本時間当日分を表示します。比較期間は配信元の更新日時に依存します。
-
-検証は npm ci の後に npm test で行えます。外部への投稿は行いません。
-
-## 通常メッセージ
-[Render側](https://github.com/minatopi/DiscordBot-notification) に同じ DISCORD_TOKEN と DISCORD_CHANNEL_ID を設定し、Message Content Intent を有効化します。「レポート」の単独投稿で即時日報、「@Bot 質問」でAI分析を公開返信します。指定チャンネルで投稿できる全員がメンション分析を利用できます。質問と直前20件までの本文がOpenAIに送信され、利用料が発生します。本人のみへの回答には /ai を利用してください。
-
-「レポート」単独の投稿は、Bot が読み取れるサーバー内の各チャンネルで利用できます。Render はメッセージIDと投稿先チャンネルIDを署名して /api/analyze へ送り、Vercel が公開データのみで元の投稿に返信します。履歴取得や AI 呼び出しは行いません。Render の source channel ID ログで実際の投稿先を確認できます。AI 分析は引き続き DISCORD_CHANNEL_ID のチャンネル限定です。
+npm ci と npm test でモックテストを実行できます。

@@ -36,7 +36,9 @@ assert.deepEqual(await request({type:1}),{type:1})
 await new Promise(resolve=>setImmediate(resolve))
 assert.deepEqual(registered,commands.map(c=>c.name))
 const event={type:2,guild_id:'1',channel_id:'2',id:'3',application_id:'42',token:'mock'}
-process.env.DISCORD_CHANNEL_ID='4'
+process.env.DISCORD_GUILD_ID='1'
+delete process.env.OPENAI_API_KEY
+assert.equal((await request({...event,guild_id:'999',data:{name:'report'}})).type,4)
 assert.equal((await request({...event,data:{name:'ai'}})).type,4)
 for(const name of ['report','ranking','ai'])
   await deliver({...event,data:{name,options:[{name:'question',value:'test'}]}})
@@ -49,45 +51,38 @@ process.env.DISCORD_TOKEN='mock'
 process.env.OPENAI_API_KEY='mock'
 const mid='123456789012345678'
 const timestamp=String(Date.now())
-const signature=createHmac('sha256','mock').update(['chanpro-analysis-v1',timestamp,'4',mid].join(':')).digest('hex')
-const requestData={method:'POST',headers:{'x-timestamp':timestamp},body:{messageId:mid}}
+const guildId='111111111111111111'
+process.env.DISCORD_GUILD_ID=guildId
 const response={status:code=>({end:()=>code})}
-assert.equal(await handlerForMessage(requestData,response),401)
-requestData.headers.authorization='Bearer '+signature
 const originalFetch=global.fetch
-let content='レポート'
 const replies=[]
+let sourceGuild=guildId
 global.fetch=async(url,opts)=>{
-  if(url.endsWith('/'+mid)) return Response.json({author:{bot:false},content})
+  if(/channels\/\d+$/.test(url)) return Response.json({guild_id:sourceGuild})
+  if(url.endsWith('/'+mid)) return Response.json({author:{bot:false},content:'<@42> test'})
   if(url.endsWith('/messages')){
-    replies.push(JSON.parse(opts.body))
+    replies.push({url,...JSON.parse(opts.body)})
     return Response.json({})
   }
-  if(content==='レポート') assert.ok(!url.includes('openai.com'))
   return originalFetch(url,opts)
 }
-assert.equal(await handlerForMessage(requestData,response),204)
-assert.match(replies[0].embeds[0].title,/日報/)
-assert.equal(replies[0].message_reference.message_id,mid)
-content='<@42> test'
-assert.equal(await handlerForMessage(requestData,response),204)
-assert.equal(replies[1].embeds[0].description,'answer')
-const sourceChannel='987654321098765432'
-const reportRequest={method:'POST',body:{messageId:mid,reportChannelId:sourceChannel},
-  headers:{'x-timestamp':timestamp,authorization:'Bearer '+createHmac('sha256','mock')
-    .update(['chanpro-report-v1',timestamp,sourceChannel,mid].join(':')).digest('hex')}}
-let posted=false
-global.fetch=async(url,opts)=>{
-  if(url.startsWith('https://minatopi.github.io/')) return originalFetch(url,opts)
-  assert.equal(url,'https://discord.com/api/v10/channels/'+sourceChannel+'/messages')
-  assert.equal(opts.method,'POST')
-  assert.equal(JSON.parse(opts.body).message_reference.message_id,mid)
-  posted=true
-  return Response.json({})
+function signed(channelId,kind){
+  const signature=createHmac('sha256','mock').update(['chanpro-v2',timestamp,guildId,channelId,mid,kind].join(':')).digest('hex')
+  return {method:'POST',headers:{'x-timestamp':timestamp,authorization:'Bearer '+signature},body:{messageId:mid,channelId,guildId,kind}}
 }
-assert.equal(await handlerForMessage(reportRequest,response),204)
-assert.ok(posted)
-reportRequest.body.reportChannelId=mid
-assert.equal(await handlerForMessage(reportRequest,response),401)
-delete reportRequest.body.reportChannelId
-assert.equal(await handlerForMessage(reportRequest,response),401)
+for(const channel of ['123456789012345678','987654321098765432']){
+  for(const kind of ['report','ai']){
+    const r=signed(channel,kind)
+    assert.equal(await handlerForMessage(r,response),204)
+    const sent=replies.at(-1)
+    assert.equal(sent.url,'https://discord.com/api/v10/channels/'+channel+'/messages')
+    assert.equal(sent.message_reference.message_id,mid)
+    if(kind==='report') assert.match(sent.embeds[0].title,/日報/)
+    else assert.equal(sent.embeds[0].description,'answer')
+    r.body.kind='other'
+    assert.equal(await handlerForMessage(r,response),401)
+  }
+}
+sourceGuild='999'
+assert.equal(await handlerForMessage(signed(mid,'ai'),response),403)
+assert.equal(replies.length,4)

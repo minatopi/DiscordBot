@@ -9,9 +9,23 @@ assert.match(page,/1→2/)
 assert.match(page,/new/)
 assert.doesNotMatch(page,/old/)
 process.env.CRON_SECRET='test'
-process.env.DISCORD_WEBHOOK_URL='https://discord.com/api/webhooks/123/test'
+process.env.DISCORD_TOKEN='test'
+delete process.env.DISCORD_GUILD_ID
 const sent=[]
+const guild={id:'123',system_channel_id:'5',roles:[{id:'123',permissions:'19456'}]}
+const channels=[{id:'1',position:0,type:0},{id:'5',position:1,type:0}]
+const member={user:{id:'9'},roles:[]}
+import {destinations} from './guild.mjs'
+assert.equal(destinations(guild,channels,guild.roles,member)[0].id,'5')
+const hidden={id:'123',deny:'1024',allow:'0',type:0}
+assert.equal(destinations(guild,[channels[0],{...channels[1],permission_overwrites:[hidden]}],guild.roles,member)[0].id,'1')
+assert.equal(destinations(guild,[{...channels[0],permission_overwrites:[hidden]}],guild.roles,member).length,0)
 global.fetch=async (url,opts)=>{
+  if(url.endsWith('/guilds?limit=2')) return Response.json([guild])
+  if(url.endsWith('/guilds/123')) return Response.json(guild)
+  if(url.endsWith('/channels')) return Response.json(channels)
+  if(url.endsWith('/users/@me')) return Response.json(member.user)
+  if(url.endsWith('/members/9')) return Response.json(member)
   if(opts.body) {
     sent.push({url,body:JSON.parse(opts.body),headers:opts.headers})
     return Response.json({id:'1'})
@@ -28,15 +42,8 @@ req.headers.authorization='Bearer test'
 await daily(req,res)
 assert.equal(res.code,200)
 assert.equal(sent.length,1)
-assert.equal(sent[0].url,process.env.DISCORD_WEBHOOK_URL+'?wait=true')
-assert.equal(sent[0].headers.Authorization,undefined)
-assert.match(sent[0].body.embeds[0].description,/1→2/)
-delete process.env.DISCORD_WEBHOOK_URL
-process.env.DISCORD_TOKEN='test'
-process.env.DISCORD_CHANNEL_ID='123'
-await daily(req,res)
-assert.equal(sent[1].headers.Authorization,'Bot test')
-assert.equal(sent[1].url,'https://discord.com/api/v10/channels/123/messages')
+assert.equal(sent[0].headers.Authorization,'Bot test')
+assert.equal(sent[0].url,'https://discord.com/api/v10/channels/5/messages')
 const large={...today,posts:Array.from({length:100},(_,i)=>({key:String(i),title:'長い投稿名'.repeat(40),views:i,like:1}))}
 const many=report({today:large,yesterday,logs},'2026-12-21')
 assert.ok(many.length>1)
