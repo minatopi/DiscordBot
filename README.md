@@ -25,3 +25,5 @@
 
 ## 通常メッセージ
 [Render側](https://github.com/minatopi/DiscordBot-notification) に同じ DISCORD_TOKEN と DISCORD_CHANNEL_ID を設定し、Message Content Intent を有効化します。「レポート」の単独投稿で即時日報、「@Bot 質問」でAI分析を公開返信します。指定チャンネルで投稿できる全員がメンション分析を利用できます。質問と直前20件までの本文がOpenAIに送信され、利用料が発生します。本人のみへの回答には /ai を利用してください。
+
+「レポート」単独の投稿は、Bot が読み取れるサーバー内の各チャンネルで利用できます。Render はメッセージIDと投稿先チャンネルIDを署名して /api/analyze へ送り、Vercel が公開データのみで元の投稿に返信します。履歴取得や AI 呼び出しは行いません。Render の source channel ID ログで実際の投稿先を確認できます。AI 分析は引き続き DISCORD_CHANNEL_ID のチャンネル限定です。

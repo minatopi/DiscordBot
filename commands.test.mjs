@@ -72,3 +72,22 @@ assert.equal(replies[0].message_reference.message_id,mid)
 content='<@42> test'
 assert.equal(await handlerForMessage(requestData,response),204)
 assert.equal(replies[1].embeds[0].description,'answer')
+const sourceChannel='987654321098765432'
+const reportRequest={method:'POST',body:{messageId:mid,reportChannelId:sourceChannel},
+  headers:{'x-timestamp':timestamp,authorization:'Bearer '+createHmac('sha256','mock')
+    .update(['chanpro-report-v1',timestamp,sourceChannel,mid].join(':')).digest('hex')}}
+let posted=false
+global.fetch=async(url,opts)=>{
+  if(url.startsWith('https://minatopi.github.io/')) return originalFetch(url,opts)
+  assert.equal(url,'https://discord.com/api/v10/channels/'+sourceChannel+'/messages')
+  assert.equal(opts.method,'POST')
+  assert.equal(JSON.parse(opts.body).message_reference.message_id,mid)
+  posted=true
+  return Response.json({})
+}
+assert.equal(await handlerForMessage(reportRequest,response),204)
+assert.ok(posted)
+reportRequest.body.reportChannelId=mid
+assert.equal(await handlerForMessage(reportRequest,response),401)
+delete reportRequest.body.reportChannelId
+assert.equal(await handlerForMessage(reportRequest,response),401)
