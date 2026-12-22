@@ -43,3 +43,32 @@ for(const name of ['report','ranking','ai'])
 assert.equal(calls.length,3)
 assert.match(calls[1].embeds[0].description,/\+5/)
 assert.equal(calls[2].embeds[0].description,'answer')
+import handlerForMessage from './api/analyze.mjs'
+import {createHmac} from 'node:crypto'
+process.env.DISCORD_TOKEN='mock'
+process.env.OPENAI_API_KEY='mock'
+const mid='123456789012345678'
+const timestamp=String(Date.now())
+const signature=createHmac('sha256','mock').update(['chanpro-analysis-v1',timestamp,'4',mid].join(':')).digest('hex')
+const requestData={method:'POST',headers:{'x-timestamp':timestamp},body:{messageId:mid}}
+const response={status:code=>({end:()=>code})}
+assert.equal(await handlerForMessage(requestData,response),401)
+requestData.headers.authorization='Bearer '+signature
+const originalFetch=global.fetch
+let content='レポート'
+const replies=[]
+global.fetch=async(url,opts)=>{
+  if(url.endsWith('/'+mid)) return Response.json({author:{bot:false},content})
+  if(url.endsWith('/messages')){
+    replies.push(JSON.parse(opts.body))
+    return Response.json({})
+  }
+  if(content==='レポート') assert.ok(!url.includes('openai.com'))
+  return originalFetch(url,opts)
+}
+assert.equal(await handlerForMessage(requestData,response),204)
+assert.match(replies[0].embeds[0].title,/日報/)
+assert.equal(replies[0].message_reference.message_id,mid)
+content='<@42> test'
+assert.equal(await handlerForMessage(requestData,response),204)
+assert.equal(replies[1].embeds[0].description,'answer')

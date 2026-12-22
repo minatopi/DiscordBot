@@ -1,5 +1,5 @@
 ﻿# ちゃんプロ日報とDiscordコマンド
-Vercel のみで動作します。Render は不要です。Production に次の環境変数を登録して再デプロイします。
+定時配信とスラッシュコマンドは Vercel、通常投稿の検知は Render が担当します。Production に次の環境変数を登録して再デプロイします。
 
 - DISCORD_TOKEN は Discord Developer Portal の Bot トークン
 - DISCORD_CHANNEL_ID は通知先兼 AI 利用チャンネルの ID
@@ -22,3 +22,6 @@ Vercel のみで動作します。Render は不要です。Production に次の�
 毎日 UTC 11時（日本時間20時）に /api/daily を実行します。Hobby では20時台の実行です。投稿の key で追加・掲載終了・閲覧数・いいね数を比較し、取得時点の logs.json から日本時間当日分を表示します。比較期間は配信元の更新日時に依存します。
 
 検証は npm ci の後に npm test で行えます。外部への投稿は行いません。
+
+## 通常メッセージ
+[Render側](https://github.com/minatopi/DiscordBot-notification) に同じ DISCORD_TOKEN と DISCORD_CHANNEL_ID を設定し、Message Content Intent を有効化します。「レポート」の単独投稿で即時日報、「@Bot 質問」でAI分析を公開返信します。指定チャンネルで投稿できる全員がメンション分析を利用できます。質問と直前20件までの本文がOpenAIに送信され、利用料が発生します。本人のみへの回答には /ai を利用してください。
