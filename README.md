@@ -13,3 +13,10 @@ Bot の Message Content Intent を有効化し、投稿先で閲覧、履歴の�
 npm ci と npm test でモックテストを実行できます。
 
 対象サーバー内で「レポート」とだけ送ると即時日報を表示します。ほかの本文がある投稿はメンション不要で「AIを起動します」と返信し、質問と同じチャンネルの直前20件までの本文をOpenAIに送ります。雑談も課金対象です。回答は投稿元で公開されます。Bot、Webhook、システム通知、本文なしの添付は対象外です。スラッシュコマンドは廃止しました。
+
+## Scratch 通知（Vercel）
+外部監視から GET または POST で https://discordbot-ruddy.vercel.app/api/scratch/check を呼びます。Authorization ヘッダーに Bearer と半角スペースの後に既存の CRON_SECRET を指定してください。外部監視の設定に秘密値を安全に保存し、URLには含めません。自動チェックの Cron は追加していません。
+
+Production の環境変数に fre_bull の SCRATCH_TOKEN を追加します。Vercel の Storage から Upstash Redis を接続し、KV_REST_API_URL と KV_REST_API_TOKEN（または UPSTASH_REDIS_REST_URL と UPSTASH_REDIS_REST_TOKEN）が設定された状態で再デプロイします。DISCORD_TOKEN と CRON_SECRET は日報と共通です。
+
+初回は最新40件の通知IDを記録します。以後は取得した最新40件と保存済みの直近400件のIDを比較し、新着の件数と種類を日報と同じ送信先にまとめて通知します。コメント本文は保存・転送しません。アクセス間に40件を超える新着が届くと古い分は取得できません。202 は処理中、401 は認証エラー、503 は未設定、502 は外部サービスなどの失敗です。
